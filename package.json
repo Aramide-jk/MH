@@ -1,0 +1,18 @@
+{
+  "name": "mealhrs",
+  "version": "0.1.0",
+  "private": true,
+  "packageManager": "pnpm@12.3.4",
+  "scripts": {
+    "dev": "pnpm --filter @mealhrs/web dev",
+    "build": "pnpm --filter @mealhrs/web build",
+    "lint": "pnpm --filter @mealhrs/web lint",
+    "typecheck": "pnpm --filter @mealhrs/web typecheck",
+    "test": "pnpm --filter @mealhrs/web test",
+    "test:e2e": "pnpm --filter @mealhrs/web test:e2e"
+  },
+  "devDependencies": {
+    "@vitest/coverage-v8": "^4.1.12",
+    "typescript": "^5.9.0"
+  }
+}

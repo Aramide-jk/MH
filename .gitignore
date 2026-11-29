@@ -1,0 +1,12 @@
+node_modules/
+.next/
+.turbo/
+coverage/
+playwright-report/
+test-results/
+*.tsbuildinfo
+.pgdata/
+.env
+.env.*
+!.env.example
+pnpm-debug.log*
