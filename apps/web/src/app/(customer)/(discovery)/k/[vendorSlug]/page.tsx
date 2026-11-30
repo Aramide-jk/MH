@@ -1,6 +1,5 @@
 import { notFound } from "next/navigation";
 import { VendorStorefrontProfile } from "@/features/discovery/vendor-storefront-profile";
-import { areaName } from "@/features/location/area-copy";
 import { getActiveAreaId } from "@/lib/active-area";
 import { repositories } from "@/lib/repositories";
 
@@ -16,7 +15,6 @@ export default async function VendorPage({ params }: Readonly<{ params: Promise<
     repositories.discovery.getFeed({ mode: "explore_nigeria", areaId: activeAreaId }),
   ]);
   if (!eligibility.ok) throw new Error(eligibility.error.message);
-  const location = areaName(activeAreaId);
   const now = new Date().toISOString();
 
   return (
@@ -27,7 +25,6 @@ export default async function VendorPage({ params }: Readonly<{ params: Promise<
       initialDrops={dropsResult.ok ? dropsResult.data : []}
       initialPosts={postsResult.ok ? postsResult.data.items.filter((item) => item.vendor.id === vendor.id) : []}
       now={now}
-      location={location}
     />
   );
 }

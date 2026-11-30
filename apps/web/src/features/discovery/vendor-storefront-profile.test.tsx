@@ -104,7 +104,6 @@ describe("VendorStorefrontProfile", () => {
               initialDrops={[]}
               initialPosts={[]}
               now="2026-11-16T12:00:00+01:00"
-              location="Ikotun"
             />
           </DeliveryPreviewProvider>
         </StorefrontPreviewProvider>

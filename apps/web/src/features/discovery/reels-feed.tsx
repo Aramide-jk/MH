@@ -510,15 +510,30 @@ export function ReelsFeed({ feeds }: Readonly<{ feeds: ReelFeeds }>) {
                         }
                       }}
                       onPointerDown={(event) => {
+                        if (interactiveTarget(event.target)) return;
+                        event.currentTarget.setPointerCapture(event.pointerId);
                         carouselTouchStart.current = {
                           id: item.id,
                           x: event.clientX,
                           y: event.clientY,
                         };
                       }}
+                      onPointerMove={(event) => {
+                        const start = carouselTouchStart.current;
+                        if (!start || start.id !== item.id) return;
+                        const xDistance = event.clientX - start.x;
+                        const yDistance = event.clientY - start.y;
+                        if (Math.abs(xDistance) > 12 && Math.abs(xDistance) > Math.abs(yDistance)) {
+                          event.preventDefault();
+                          event.stopPropagation();
+                        }
+                      }}
                       onPointerUp={(event) => {
                         const start = carouselTouchStart.current;
                         carouselTouchStart.current = null;
+                        if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+                          event.currentTarget.releasePointerCapture(event.pointerId);
+                        }
                         if (!start || start.id !== item.id) return;
                         const xDistance = event.clientX - start.x;
                         const yDistance = event.clientY - start.y;
@@ -529,6 +544,9 @@ export function ReelsFeed({ feeds }: Readonly<{ feeds: ReelFeeds }>) {
                           event.stopPropagation();
                           changeSlide(slideIndex + (xDistance < 0 ? 1 : -1));
                         }
+                      }}
+                      onPointerCancel={() => {
+                        carouselTouchStart.current = null;
                       }}
                     >
                       <Image

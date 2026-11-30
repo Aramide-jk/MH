@@ -4,11 +4,10 @@ import type { DeliveryEligibility, MealDrop, Vendor } from "@mealhrs/domain";
 import { formatMoney } from "@mealhrs/domain";
 import type { FeedItem, MealListing } from "@mealhrs/contracts";
 import * as Dialog from "@radix-ui/react-dialog";
-import { Bell, CalendarDays, Grid2X2, Info, MapPin, MessageCircle, MoreHorizontal, Send, Share2, ShoppingCart, Star, Store, UserRoundPlus, UtensilsCrossed, Video, X } from "lucide-react";
+import { Bell, CalendarDays, Grid2X2, Info, MapPin, MessageCircle, Send, Share2, ShoppingCart, Star, Store, UserRoundPlus, UtensilsCrossed, Video, X } from "lucide-react";
 import Image from "next/image";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Notice } from "@/components/ui/notice";
 import { Status } from "@/components/ui/status";
 import { useCustomerContext } from "@/lib/customer-context";
 import { useDeliveryPreview } from "@/lib/delivery-preview-context";
@@ -24,7 +23,6 @@ export function VendorStorefrontProfile({
   initialDrops,
   initialPosts,
   now,
-  location,
 }: Readonly<{
   vendor: Vendor;
   eligibility: DeliveryEligibility;
@@ -32,7 +30,6 @@ export function VendorStorefrontProfile({
   initialDrops: readonly MealDrop[];
   initialPosts: readonly FeedItem[];
   now: string;
-  location: string;
 }>) {
   const { activeArea } = useCustomerContext();
   const deliveryPreview = useDeliveryPreview();
@@ -44,6 +41,7 @@ export function VendorStorefrontProfile({
   const [messageOpen, setMessageOpen] = useState(false);
   const [messageDraft, setMessageDraft] = useState("");
   const [messageFeedback, setMessageFeedback] = useState("");
+  const [activeTab, setActiveTab] = useState<"posts" | "menu" | "drops" | "reviews" | "about">("posts");
 
   const dynamicReviews = getVendorReviews(vendor.id);
   const totalReviewCount = vendor.reviewCount + dynamicReviews.length;
@@ -51,19 +49,49 @@ export function VendorStorefrontProfile({
   const postsByOfferId = new Map(initialPosts.flatMap((item) => item.offer ? [[item.offer.id, item] as const] : []));
 
   const handleShare = async () => {
-    if (typeof window !== "undefined") {
+    if (typeof window === "undefined") return;
+
+    const shareData = {
+      title: displayName,
+      text: `Discover ${displayName} on MealHrs.`,
+      url: window.location.href,
+    };
+    const showFeedback = (message: string) => {
+      setShareFeedback(message);
+      window.setTimeout(() => setShareFeedback(null), 3000);
+    };
+    const copyLink = async () => {
       try {
-        if (navigator.clipboard) {
-          await navigator.clipboard.writeText(window.location.href);
-          setShareFeedback("Kitchen link copied to clipboard!");
-          setTimeout(() => setShareFeedback(null), 3000);
-        } else {
-          setShareFeedback("Store link ready to share");
+        if (navigator.clipboard?.writeText) {
+          await navigator.clipboard.writeText(shareData.url);
+          return true;
         }
       } catch {
-        setShareFeedback("Could not copy link");
+        // Fall through to the legacy copy path for browsers without clipboard permission.
+      }
+
+      const input = document.createElement("textarea");
+      input.value = shareData.url;
+      input.setAttribute("readonly", "");
+      input.style.position = "fixed";
+      input.style.opacity = "0";
+      document.body.appendChild(input);
+      input.select();
+      const copied = document.execCommand("copy");
+      input.remove();
+      return copied;
+    };
+
+    if (navigator.share) {
+      try {
+        await navigator.share(shareData);
+        return;
+      } catch (error) {
+        if (error instanceof DOMException && error.name === "AbortError") return;
       }
     }
+
+    showFeedback((await copyLink()) ? "Kitchen link copied" : "Could not copy the kitchen link");
   };
 
   const isCurrentDashboardVendor = deliveryPreview.vendorId === vendor.id;
@@ -110,20 +138,15 @@ export function VendorStorefrontProfile({
     deliveryPreview.resolve(vendor.id, activeArea.id, "immediate")
       ?.eligibility ?? eligibility;
 
-  const serviceCopy =
-    immediateEligibility.status === "eligible"
-      ? `${displayName} delivers to ${location}. Delivery fee ${immediateEligibility.deliveryFee.amount.toLocaleString(
-          "en-NG",
-          { style: "currency", currency: "NGN", maximumFractionDigits: 0 },
-        )}.`
-      : immediateEligibility.status === "pickup_only"
-        ? `${immediateEligibility.reason} ${immediateEligibility.pickupWindow}`
-        : immediateEligibility.reason;
-
   const sendMessagePreview = () => {
     if (!messageDraft.trim()) return;
     setMessageFeedback("Message sent in this preview.");
     setMessageDraft("");
+  };
+
+  const selectTab = (tab: typeof activeTab) => {
+    setActiveTab(tab);
+    document.getElementById("store-content")?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
 
   return (
@@ -141,14 +164,13 @@ export function VendorStorefrontProfile({
             <div className={`${styles.kitchenActions} ${storefront?.whatsAppPhone ? styles.kitchenActionsWithWhatsapp : styles.kitchenActionsWithoutWhatsapp}`}>
               <Button size="sm" variant={followed ? "secondary" : "primary"} onClick={() => toggleFollowVendor(vendor.id)} aria-pressed={followed}><UserRoundPlus size={15} aria-hidden="true" /><span>{followed ? "Following ✓" : "Follow"}</span></Button>
               <Button variant="secondary" size="sm" onClick={() => { setMessageFeedback(""); setMessageOpen(true); }}><MessageCircle size={14} aria-hidden="true" /><span>Message</span></Button>
-              <Button asChild variant="secondary" size="sm"><a href="#menu"><ShoppingCart size={15} aria-hidden="true" /><span className={styles.kitchenCompactActionText}>Order now</span></a></Button>
+              <Button variant="secondary" size="sm" onClick={() => selectTab("menu")}><ShoppingCart size={15} aria-hidden="true" /><span className={styles.kitchenCompactActionText}>Order now</span></Button>
               {storefront?.whatsAppPhone ? <a href={`https://wa.me/${storefront.whatsAppPhone.replace(/[^0-9]/g, "")}`} target="_blank" rel="noopener noreferrer" aria-label="Chat on WhatsApp" className="button button--secondary button--sm"><MessageCircle size={14} aria-hidden="true" /><span className={styles.kitchenCompactActionText}>WhatsApp</span></a> : null}
-              <Button className={styles.kitchenIconAction} variant="secondary" size="sm" onClick={handleShare} aria-label="Share kitchen"><Share2 size={17} aria-hidden="true" />{shareFeedback ? shareFeedback : null}</Button>
-              <Button className={`${styles.kitchenIconAction} ${styles.kitchenMoreAction}`} variant="secondary" size="sm" aria-label="More kitchen actions"><MoreHorizontal size={18} aria-hidden="true" /></Button>
+              <Button className={styles.kitchenIconAction} variant="secondary" size="sm" onClick={handleShare} aria-label={`Share ${displayName}`}><Share2 size={17} aria-hidden="true" /></Button>
             </div>
+            {shareFeedback ? <p className={styles.kitchenShareFeedback} role="status">{shareFeedback}</p> : null}
             <p className={styles.kitchenBio}>{description}</p>
             <p className={styles.kitchenMeta}><MapPin size={15} aria-hidden="true" />{vendor.publicArea}<span aria-hidden="true">|</span><Store size={15} aria-hidden="true" />{fulfillmentModeLabel}</p>
-            {storefront?.specialtyTags && storefront.specialtyTags.length > 0 ? <div className={styles.specialtyPills}>{storefront.specialtyTags.map((tag) => <span className={styles.specialtyPill} key={tag}>{tag}</span>)}</div> : null}
           </div>
         </div>
         <div className={styles.kitchenAvailability}><Status tone={acceptsOrders ? "success" : "neutral"}>{acceptsOrders ? "Accepting orders" : "Orders paused"}</Status></div>
@@ -156,15 +178,15 @@ export function VendorStorefrontProfile({
 
       <nav className={styles.storeTabs} aria-label="Store sections">
         <div>
-          <a href="#posts"><Grid2X2 size={18} aria-hidden="true" />Posts</a>
-          <a href="#menu"><UtensilsCrossed size={18} aria-hidden="true" />Menu</a>
-          <a href="#drops"><CalendarDays size={18} aria-hidden="true" />Pre-orders</a>
-          <a href="#reviews"><Star size={18} aria-hidden="true" />Reviews</a>
-          <a href="#about"><Info size={18} aria-hidden="true" />About</a>
+          <button className={styles.storeTab} type="button" onClick={() => selectTab("posts")} aria-current={activeTab === "posts" ? "page" : undefined}><Grid2X2 size={18} aria-hidden="true" />Posts</button>
+          <button className={styles.storeTab} type="button" onClick={() => selectTab("menu")} aria-current={activeTab === "menu" ? "page" : undefined}><UtensilsCrossed size={18} aria-hidden="true" />Menu</button>
+          <button className={styles.storeTab} type="button" onClick={() => selectTab("drops")} aria-current={activeTab === "drops" ? "page" : undefined}><CalendarDays size={18} aria-hidden="true" />Pre-orders</button>
+          <button className={styles.storeTab} type="button" onClick={() => selectTab("reviews")} aria-current={activeTab === "reviews" ? "page" : undefined}><Star size={18} aria-hidden="true" />Reviews</button>
+          <button className={styles.storeTab} type="button" onClick={() => selectTab("about")} aria-current={activeTab === "about" ? "page" : undefined}><Info size={18} aria-hidden="true" />About</button>
         </div>
       </nav>
 
-      <div className={`page ${styles.stackLg}`}>
+      <div id="store-content" className={`page ${styles.stackLg}`}>
         {storefront?.announcementEnabled && storefront.announcementNotice ? (
           <div className={styles.announcement} role="region" aria-label="Kitchen announcement">
             <Bell size={18} aria-hidden="true" style={{ flexShrink: 0 }} />
@@ -174,42 +196,33 @@ export function VendorStorefrontProfile({
           </div>
         ) : null}
 
-        <section id="posts" className={styles.kitchenPosts} aria-labelledby="kitchen-posts-title">
+        {activeTab === "posts" ? <section id="posts" className={styles.kitchenPosts} aria-labelledby="kitchen-posts-title">
           <div className={styles.sectionTitle}><h2 id="kitchen-posts-title">Food posts</h2><span>{initialMenu.length + initialDrops.length} posts</span></div>
           <div className={styles.kitchenPostGrid}>
             {initialMenu.map(({ dish, offer }) => { const post = postsByOfferId.get(offer.id); const isVideo = post?.post.media.kind === "video"; return <a className={styles.kitchenPostTile} href={`/dishes/${dish.id}`} key={offer.id}><Image src={post?.post.media.kind === "image" ? post.post.media.src : dish.imageUrl} alt={dish.name} fill sizes="(max-width: 767px) 33vw, 240px" />{isVideo ? <aside className={styles.kitchenPostBadge}><Video size={15} aria-hidden="true" /><small>{post.post.engagement.likes.toLocaleString()}</small></aside> : null}<span className={styles.kitchenPostCopy}><strong>{dish.name}</strong><small>{post ? `${post.post.engagement.likes.toLocaleString()} likes` : formatMoney(offer.price)}</small></span></a>; })}
             {initialDrops.map((drop) => <a className={styles.kitchenPostTile} href={`/drops/${drop.id}`} key={drop.id}><Image src={drop.imageUrl} alt={drop.name} fill sizes="(max-width: 767px) 33vw, 240px" /><aside className={styles.kitchenPostBadge}><CalendarDays size={15} aria-hidden="true" /><small>Pre-order</small></aside><span className={styles.kitchenPostCopy}><strong>{drop.name}</strong><small>Meal Drop</small></span></a>)}
           </div>
-        </section>
+        </section> : null}
 
-        <section id="home" className={styles.surface}>
-          <p className={styles.eyebrow}>Welcome</p>
-          <h2>
-            {vendor.category === "Bakery"
-              ? "Weekend baking, made slowly"
-              : "Food that feels like home"}
-          </h2>
-          <p className={styles.small}>{description}</p>
-          <Notice
-            tone={
-              immediateEligibility.status === "outside_area"
-                ? "warning"
-                : "info"
-            }
-          >
-            {serviceCopy}
-          </Notice>
-        </section>
-
-        <VendorStorefrontMenu
+        {activeTab === "menu" ? <VendorStorefrontMenu
           vendor={vendor}
           eligibility={immediateEligibility}
           initialMenu={initialMenu}
           initialDrops={initialDrops}
           now={now}
-        />
+          section="menu"
+        /> : null}
 
-        <section id="reviews" className={`${styles.surface} ${styles.storeDetails}`}>
+        {activeTab === "drops" ? <VendorStorefrontMenu
+          vendor={vendor}
+          eligibility={immediateEligibility}
+          initialMenu={initialMenu}
+          initialDrops={initialDrops}
+          now={now}
+          section="drops"
+        /> : null}
+
+        {activeTab === "reviews" ? <section id="reviews" className={`${styles.surface} ${styles.storeDetails}`}>
           <div className={styles.sectionTitle}>
             <h2>Verified reviews</h2>
             <strong>{vendor.rating} ★ ({totalReviewCount})</strong>
@@ -228,9 +241,9 @@ export function VendorStorefrontProfile({
             “Carefully prepared, well packed and exactly as described.”
           </blockquote>
           <p>— Teni, verified purchase</p>
-        </section>
+        </section> : null}
 
-        <section id="about" className={`${styles.surface} ${styles.storeDetails}`}>
+        {activeTab === "about" ? <section id="about" className={`${styles.surface} ${styles.storeDetails}`}>
           <h2>About</h2>
           <p>{bio}</p>
 
@@ -302,7 +315,7 @@ export function VendorStorefrontProfile({
               </div>
             )}
           </div>
-        </section>
+        </section> : null}
       </div>
       <Dialog.Root open={messageOpen} onOpenChange={setMessageOpen}>
         <Dialog.Portal><Dialog.Overlay className={styles.sheetBackdrop}><Dialog.Content className={styles.sheet} aria-describedby="kitchen-message-description"><Dialog.Close className={styles.sheetClose} aria-label="Close message"><X /></Dialog.Close><p className={styles.eyebrow}>Message kitchen</p><Dialog.Title asChild><h2>{displayName}</h2></Dialog.Title><Dialog.Description id="kitchen-message-description" className={styles.small}>Ask about ingredients, portion sizes, pickup, or an upcoming Meal Drop. This is a frontend preview.</Dialog.Description><form className={styles.messageForm} onSubmit={(event) => { event.preventDefault(); sendMessagePreview(); }}><label className="sr-only" htmlFor="kitchen-message">Message {displayName}</label><textarea id="kitchen-message" className={styles.textarea} value={messageDraft} onChange={(event) => setMessageDraft(event.target.value)} placeholder="Write a message" maxLength={500} /><Button type="submit" disabled={!messageDraft.trim()}><Send size={15} aria-hidden="true" />Send</Button></form>{messageFeedback ? <p className={styles.messageFeedback} role="status">{messageFeedback}</p> : null}</Dialog.Content></Dialog.Overlay></Dialog.Portal>
