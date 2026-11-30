@@ -682,6 +682,10 @@ p {
 }
 
 @media (max-width: 780px) {
+  :root {
+    --mobile-nav-height: 3.75rem;
+  }
+
   body {
     padding-bottom: var(--mobile-nav-height);
   }
@@ -705,6 +709,19 @@ p {
 
   .mobile-nav {
     display: grid;
+    min-height: var(--mobile-nav-height);
+    padding-top: 5px;
+    padding-bottom: max(5px, env(safe-area-inset-bottom));
+  }
+
+  .mobile-nav a {
+    gap: 2px;
+    font-size: 0.58rem;
+  }
+
+  .mobile-nav a svg {
+    width: 18px;
+    height: 18px;
   }
 
   .grid-2,

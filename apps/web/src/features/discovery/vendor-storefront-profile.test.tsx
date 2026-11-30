@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { asAreaId, asVendorId, ngn, type Vendor } from "@mealhrs/domain";
 import { describe, expect, it } from "vitest";
 import { DeliveryPreviewProvider } from "@/lib/delivery-preview-context";
@@ -102,6 +102,7 @@ describe("VendorStorefrontProfile", () => {
               eligibility={initialEligibility}
               initialMenu={[]}
               initialDrops={[]}
+              initialPosts={[]}
               now="2026-11-16T12:00:00+01:00"
               location="Ikotun"
             />
@@ -128,6 +129,11 @@ describe("VendorStorefrontProfile", () => {
       "href",
       "https://wa.me/2348030001190",
     );
+
+    fireEvent.click(screen.getByRole("button", { name: "Message" }));
+    fireEvent.change(screen.getByLabelText("Message Amaka's Kitchen"), { target: { value: "Can I ask about ingredients?" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    expect(screen.getByRole("status")).toHaveTextContent("Message sent in this preview.");
 
     // Pickup address details in About section
     expect(screen.getByText("14 Adeola Odeku St, Victoria Island, Lagos")).toBeInTheDocument();

@@ -2,8 +2,9 @@
 
 import type { DeliveryEligibility, MealDrop, Vendor } from "@mealhrs/domain";
 import { formatMoney } from "@mealhrs/domain";
-import type { MealListing } from "@mealhrs/contracts";
-import { Bell, MessageCircle, MapPin, Store } from "lucide-react";
+import type { FeedItem, MealListing } from "@mealhrs/contracts";
+import * as Dialog from "@radix-ui/react-dialog";
+import { Bell, CalendarDays, Grid2X2, Info, MapPin, MessageCircle, MoreHorizontal, Send, Share2, ShoppingCart, Star, Store, UserRoundPlus, UtensilsCrossed, Video, X } from "lucide-react";
 import Image from "next/image";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -21,6 +22,7 @@ export function VendorStorefrontProfile({
   eligibility,
   initialMenu,
   initialDrops,
+  initialPosts,
   now,
   location,
 }: Readonly<{
@@ -28,6 +30,7 @@ export function VendorStorefrontProfile({
   eligibility: DeliveryEligibility;
   initialMenu: readonly MealListing[];
   initialDrops: readonly MealDrop[];
+  initialPosts: readonly FeedItem[];
   now: string;
   location: string;
 }>) {
@@ -38,9 +41,14 @@ export function VendorStorefrontProfile({
 
   const followed = isVendorFollowed(vendor.id);
   const [shareFeedback, setShareFeedback] = useState<string | null>(null);
+  const [messageOpen, setMessageOpen] = useState(false);
+  const [messageDraft, setMessageDraft] = useState("");
+  const [messageFeedback, setMessageFeedback] = useState("");
 
   const dynamicReviews = getVendorReviews(vendor.id);
   const totalReviewCount = vendor.reviewCount + dynamicReviews.length;
+  const totalPostLikes = initialPosts.reduce((sum, item) => sum + item.post.engagement.likes, 0);
+  const postsByOfferId = new Map(initialPosts.flatMap((item) => item.offer ? [[item.offer.id, item] as const] : []));
 
   const handleShare = async () => {
     if (typeof window !== "undefined") {
@@ -112,81 +120,47 @@ export function VendorStorefrontProfile({
         ? `${immediateEligibility.reason} ${immediateEligibility.pickupWindow}`
         : immediateEligibility.reason;
 
+  const sendMessagePreview = () => {
+    if (!messageDraft.trim()) return;
+    setMessageFeedback("Message sent in this preview.");
+    setMessageDraft("");
+  };
+
   return (
     <>
-      <section className={styles.storeHero}>
-        <Image
-          src={coverUrl}
-          alt={`Food prepared by ${displayName}`}
-          fill
-          priority
-        />
-        <div className={styles.storeHeroInner}>
-          <Status tone={acceptsOrders ? "success" : "neutral"}>
-            {acceptsOrders ? "Accepting orders" : "Orders paused"}
-          </Status>
-          <h1>
-            {displayName}{" "}
-            {vendor.verified ? (
-              <span className={styles.verified} aria-label="Verified">
-                ✓
-              </span>
-            ) : null}
-          </h1>
-          <p>
-            {vendor.category} · {vendor.publicArea} · {vendor.rating} from{" "}
-            {totalReviewCount} verified orders · {fulfillmentModeLabel}
-          </p>
-
-          {storefront?.specialtyTags && storefront.specialtyTags.length > 0 ? (
-            <div className={styles.specialtyPills}>
-              {storefront.specialtyTags.map((tag) => (
-                <span className={styles.specialtyPill} key={tag}>
-                  {tag}
-                </span>
-              ))}
+      <section className={styles.kitchenProfile}>
+        <div className={styles.kitchenProfileIdentity}>
+          <Image className={styles.kitchenAvatar} src={vendor.avatarUrl || coverUrl} alt={`${displayName} avatar`} width={144} height={144} priority />
+          <div className={styles.kitchenProfileCopy}>
+            <div className={styles.kitchenProfileTitle}>
+              <h1>{displayName}</h1>
+              {vendor.verified ? <span className={styles.verified} aria-label="Verified">✓</span> : null}
             </div>
-          ) : null}
-
-          <div className={styles.storeActions}>
-            <Button
-              size="sm"
-              variant={followed ? "secondary" : "primary"}
-              onClick={() => toggleFollowVendor(vendor.id)}
-              aria-pressed={followed}
-            >
-              {followed ? "Following ✓" : "Follow"}
-            </Button>
-            <Button variant="secondary" size="sm" onClick={handleShare}>
-              {shareFeedback ?? "Share"}
-            </Button>
-            {storefront?.whatsAppPhone ? (
-              <a
-                href={`https://wa.me/${storefront.whatsAppPhone.replace(/[^0-9]/g, "")}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="button button--secondary button--sm"
-                style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: 6,
-                }}
-              >
-                <MessageCircle size={14} aria-hidden="true" />
-                WhatsApp
-              </a>
-            ) : null}
+            <p className={styles.kitchenHandle}>{vendor.handle}</p>
+            <div className={styles.kitchenStats} aria-label="Kitchen stats"><span><strong>{totalPostLikes.toLocaleString()}</strong> likes</span><span><strong>{vendor.rating.toFixed(1)} ★</strong> rating</span><span><strong>{totalReviewCount}</strong> reviews</span></div>
+            <div className={`${styles.kitchenActions} ${storefront?.whatsAppPhone ? styles.kitchenActionsWithWhatsapp : styles.kitchenActionsWithoutWhatsapp}`}>
+              <Button size="sm" variant={followed ? "secondary" : "primary"} onClick={() => toggleFollowVendor(vendor.id)} aria-pressed={followed}><UserRoundPlus size={15} aria-hidden="true" /><span>{followed ? "Following ✓" : "Follow"}</span></Button>
+              <Button variant="secondary" size="sm" onClick={() => { setMessageFeedback(""); setMessageOpen(true); }}><MessageCircle size={14} aria-hidden="true" /><span>Message</span></Button>
+              <Button asChild variant="secondary" size="sm"><a href="#menu"><ShoppingCart size={15} aria-hidden="true" /><span className={styles.kitchenCompactActionText}>Order now</span></a></Button>
+              {storefront?.whatsAppPhone ? <a href={`https://wa.me/${storefront.whatsAppPhone.replace(/[^0-9]/g, "")}`} target="_blank" rel="noopener noreferrer" aria-label="Chat on WhatsApp" className="button button--secondary button--sm"><MessageCircle size={14} aria-hidden="true" /><span className={styles.kitchenCompactActionText}>WhatsApp</span></a> : null}
+              <Button className={styles.kitchenIconAction} variant="secondary" size="sm" onClick={handleShare} aria-label="Share kitchen"><Share2 size={17} aria-hidden="true" />{shareFeedback ? shareFeedback : null}</Button>
+              <Button className={`${styles.kitchenIconAction} ${styles.kitchenMoreAction}`} variant="secondary" size="sm" aria-label="More kitchen actions"><MoreHorizontal size={18} aria-hidden="true" /></Button>
+            </div>
+            <p className={styles.kitchenBio}>{description}</p>
+            <p className={styles.kitchenMeta}><MapPin size={15} aria-hidden="true" />{vendor.publicArea}<span aria-hidden="true">|</span><Store size={15} aria-hidden="true" />{fulfillmentModeLabel}</p>
+            {storefront?.specialtyTags && storefront.specialtyTags.length > 0 ? <div className={styles.specialtyPills}>{storefront.specialtyTags.map((tag) => <span className={styles.specialtyPill} key={tag}>{tag}</span>)}</div> : null}
           </div>
         </div>
+        <div className={styles.kitchenAvailability}><Status tone={acceptsOrders ? "success" : "neutral"}>{acceptsOrders ? "Accepting orders" : "Orders paused"}</Status></div>
       </section>
 
       <nav className={styles.storeTabs} aria-label="Store sections">
         <div>
-          <a href="#home">Home</a>
-          <a href="#menu">Menu</a>
-          <a href="#drops">Pre-orders</a>
-          <a href="#reviews">Reviews</a>
-          <a href="#about">About</a>
+          <a href="#posts"><Grid2X2 size={18} aria-hidden="true" />Posts</a>
+          <a href="#menu"><UtensilsCrossed size={18} aria-hidden="true" />Menu</a>
+          <a href="#drops"><CalendarDays size={18} aria-hidden="true" />Pre-orders</a>
+          <a href="#reviews"><Star size={18} aria-hidden="true" />Reviews</a>
+          <a href="#about"><Info size={18} aria-hidden="true" />About</a>
         </div>
       </nav>
 
@@ -199,6 +173,14 @@ export function VendorStorefrontProfile({
             </div>
           </div>
         ) : null}
+
+        <section id="posts" className={styles.kitchenPosts} aria-labelledby="kitchen-posts-title">
+          <div className={styles.sectionTitle}><h2 id="kitchen-posts-title">Food posts</h2><span>{initialMenu.length + initialDrops.length} posts</span></div>
+          <div className={styles.kitchenPostGrid}>
+            {initialMenu.map(({ dish, offer }) => { const post = postsByOfferId.get(offer.id); const isVideo = post?.post.media.kind === "video"; return <a className={styles.kitchenPostTile} href={`/dishes/${dish.id}`} key={offer.id}><Image src={post?.post.media.kind === "image" ? post.post.media.src : dish.imageUrl} alt={dish.name} fill sizes="(max-width: 767px) 33vw, 240px" />{isVideo ? <aside className={styles.kitchenPostBadge}><Video size={15} aria-hidden="true" /><small>{post.post.engagement.likes.toLocaleString()}</small></aside> : null}<span className={styles.kitchenPostCopy}><strong>{dish.name}</strong><small>{post ? `${post.post.engagement.likes.toLocaleString()} likes` : formatMoney(offer.price)}</small></span></a>; })}
+            {initialDrops.map((drop) => <a className={styles.kitchenPostTile} href={`/drops/${drop.id}`} key={drop.id}><Image src={drop.imageUrl} alt={drop.name} fill sizes="(max-width: 767px) 33vw, 240px" /><aside className={styles.kitchenPostBadge}><CalendarDays size={15} aria-hidden="true" /><small>Pre-order</small></aside><span className={styles.kitchenPostCopy}><strong>{drop.name}</strong><small>Meal Drop</small></span></a>)}
+          </div>
+        </section>
 
         <section id="home" className={styles.surface}>
           <p className={styles.eyebrow}>Welcome</p>
@@ -322,6 +304,9 @@ export function VendorStorefrontProfile({
           </div>
         </section>
       </div>
+      <Dialog.Root open={messageOpen} onOpenChange={setMessageOpen}>
+        <Dialog.Portal><Dialog.Overlay className={styles.sheetBackdrop}><Dialog.Content className={styles.sheet} aria-describedby="kitchen-message-description"><Dialog.Close className={styles.sheetClose} aria-label="Close message"><X /></Dialog.Close><p className={styles.eyebrow}>Message kitchen</p><Dialog.Title asChild><h2>{displayName}</h2></Dialog.Title><Dialog.Description id="kitchen-message-description" className={styles.small}>Ask about ingredients, portion sizes, pickup, or an upcoming Meal Drop. This is a frontend preview.</Dialog.Description><form className={styles.messageForm} onSubmit={(event) => { event.preventDefault(); sendMessagePreview(); }}><label className="sr-only" htmlFor="kitchen-message">Message {displayName}</label><textarea id="kitchen-message" className={styles.textarea} value={messageDraft} onChange={(event) => setMessageDraft(event.target.value)} placeholder="Write a message" maxLength={500} /><Button type="submit" disabled={!messageDraft.trim()}><Send size={15} aria-hidden="true" />Send</Button></form>{messageFeedback ? <p className={styles.messageFeedback} role="status">{messageFeedback}</p> : null}</Dialog.Content></Dialog.Overlay></Dialog.Portal>
+      </Dialog.Root>
     </>
   );
 }

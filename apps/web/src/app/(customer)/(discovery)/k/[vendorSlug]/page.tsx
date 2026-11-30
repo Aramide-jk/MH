@@ -9,10 +9,11 @@ export default async function VendorPage({ params }: Readonly<{ params: Promise<
   const vendorResult = await repositories.catalog.getVendorBySlug(vendorSlug);
   if (!vendorResult.ok) notFound();
   const vendor = vendorResult.data;
-  const [menuResult, dropsResult, eligibility] = await Promise.all([
+  const [menuResult, dropsResult, eligibility, postsResult] = await Promise.all([
     repositories.catalog.getVendorMenu(vendor.id),
     repositories.catalog.getVendorMealDrops(vendor.id),
     repositories.delivery.checkEligibility({ vendorId: vendor.id, areaId: activeAreaId }),
+    repositories.discovery.getFeed({ mode: "explore_nigeria", areaId: activeAreaId }),
   ]);
   if (!eligibility.ok) throw new Error(eligibility.error.message);
   const location = areaName(activeAreaId);
@@ -24,6 +25,7 @@ export default async function VendorPage({ params }: Readonly<{ params: Promise<
       eligibility={eligibility.data}
       initialMenu={menuResult.ok ? menuResult.data.map(({ dish, offer }) => ({ dish, offer, vendor })) : []}
       initialDrops={dropsResult.ok ? dropsResult.data : []}
+      initialPosts={postsResult.ok ? postsResult.data.items.filter((item) => item.vendor.id === vendor.id) : []}
       now={now}
       location={location}
     />
