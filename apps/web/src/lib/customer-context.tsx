@@ -30,18 +30,20 @@ export function CustomerContextProvider({
   children,
   initialAreaId,
   initialAreas,
+  initialIsSignedIn = false,
   initialIsVendorCustomerView = false,
 }: {
   children: ReactNode;
   initialAreaId?: AreaId;
   initialAreas: readonly ActiveArea[];
+  initialIsSignedIn?: boolean;
   initialIsVendorCustomerView?: boolean;
 }) {
   const [availableAreas, setAvailableAreas] = useState<readonly ActiveArea[]>(() => initialAreas.length ? initialAreas : [defaultArea]);
   const [activeArea, setActiveAreaState] = useState(
     availableAreas.find((area) => area.id === initialAreaId) ?? availableAreas[0] ?? defaultArea,
   );
-  const [isSignedIn, setSignedIn] = useState(true);
+  const [isSignedIn, setSignedIn] = useState(initialIsSignedIn);
   const [pendingIntent, setPendingIntent] = useState<string | null>(null);
   const [isVendorCustomerView, setVendorCustomerView] = useState(initialIsVendorCustomerView);
 

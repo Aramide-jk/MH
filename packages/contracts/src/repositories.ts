@@ -19,6 +19,7 @@ import type {
   VendorDashboardSnapshot,
   AdminDashboardSnapshot,
 } from "@mealhrs/domain";
+import type { CreateVendorPostInput, CreateVendorPostResponse } from "./mutations";
 import type { Result } from "./result";
 
 export type Page<T> = Readonly<{
@@ -76,8 +77,26 @@ export interface AccountRepository {
   getAddresses(): Promise<Result<readonly CustomerAddress[]>>;
 }
 
+export type SocialComment = Readonly<{
+  id: string;
+  postId: SocialPost["id"];
+  author: Readonly<{ id: string; name: string }>;
+  body: string;
+  createdAt: string;
+}>;
+
+export type SocialEngagement = Readonly<{ likes: number; comments: number; liked: boolean }>;
+
+/** Persistent social interactions. These deliberately require the server-side auth context. */
+export interface SocialRepository {
+  getComments(postId: SocialPost["id"]): Promise<Result<Readonly<{ items: readonly SocialComment[]; comments: number }>>>;
+  toggleLike(postId: SocialPost["id"]): Promise<Result<SocialEngagement>>;
+  addComment(input: Readonly<{ postId: SocialPost["id"]; body: string }>): Promise<Result<Readonly<{ comment: SocialComment; engagement: SocialEngagement }>>>;
+}
+
 export interface VendorRepository {
   getDashboard(): Promise<Result<VendorDashboardSnapshot>>;
+  createPost(input: CreateVendorPostInput): Promise<Result<CreateVendorPostResponse>>;
 }
 
 export interface AdminRepository {
@@ -90,6 +109,8 @@ export interface AppRepositories {
   delivery: DeliveryRepository;
   commerce: CommerceRepository;
   account: AccountRepository;
+  /** Optional while fixture-only adapters remain read-only. */
+  social?: SocialRepository;
   vendor: VendorRepository;
   admin: AdminRepository;
 }

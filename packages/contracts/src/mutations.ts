@@ -1,4 +1,4 @@
-import type { AddressId, CartItem, Order, OrderId, VendorId } from "@mealhrs/domain";
+import type { AddressId, CartItem, MediaAsset, OfferId, Order, OrderId, SocialPost, VendorId } from "@mealhrs/domain";
 
 export type CheckoutInput = Readonly<{
   vendorId: VendorId;
@@ -67,3 +67,12 @@ export type PlatformKillswitchStatus = Readonly<{
   updatedAt: string;
   updatedBy: string;
 }>;
+
+export type CreateVendorPostInput = Readonly<{
+  vendorId: VendorId;
+  caption: string;
+  media: MediaAsset;
+  linkedOfferId?: OfferId;
+}>;
+
+export type CreateVendorPostResponse = SocialPost;

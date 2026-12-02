@@ -755,25 +755,26 @@ export function ReelsFeed({ feeds }: Readonly<{ feeds: ReelFeeds }>) {
             <section className={styles.feedAlt} aria-live="polite">
               <div>
                 <MapPin />
-                <h2>No kitchens deliver to {activeArea.name} yet</h2>
+                <h2>No kitchens are delivering to {activeArea.name} yet</h2>
                 <p>
-                  Explore food across Nigeria or choose another delivery area.
-                  Food remains watchable without false ordering claims.
+                  Explore popular meals across Nigeria while we grow near you.
                 </p>
-                <Button
-                  onClick={(event) => {
-                    locationTrigger.current = event.currentTarget;
-                    setLocationOpen(true);
-                  }}
-                >
-                  Change location
-                </Button>
-                <Button
-                  variant="secondary"
-                  onClick={() => setMode("explore_nigeria")}
-                >
-                  Explore Nigeria
-                </Button>
+                <div className={styles.feedAltActions}>
+                  <Button
+                    onClick={(event) => {
+                      locationTrigger.current = event.currentTarget;
+                      setLocationOpen(true);
+                    }}
+                  >
+                    Change location
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    onClick={() => setMode("explore_nigeria")}
+                  >
+                    Explore Nigeria
+                  </Button>
+                </div>
               </div>
             </section>
           ) : null}

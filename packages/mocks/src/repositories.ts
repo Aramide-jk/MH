@@ -152,6 +152,9 @@ export const mockRepositories: AppRepositories = {
     async getDashboard() {
       return ok(vendorDashboard);
     },
+    async createPost() {
+      return fail({ code: "invalid", message: "Publishing posts requires a connected database.", retryable: false });
+    },
   },
   admin: {
     async getDashboard() {

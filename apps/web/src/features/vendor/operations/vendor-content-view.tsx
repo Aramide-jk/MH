@@ -1,6 +1,6 @@
 "use client";
 
-import type { VendorDashboardSnapshot, VendorPostInsight } from "@mealhrs/domain";
+import { asOfferId, asSocialPostId, asVendorId, type MediaAsset, type SocialPost, type VendorDashboardSnapshot, type VendorPostInsight } from "@mealhrs/domain";
 import Image from "next/image";
 import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -30,22 +30,27 @@ export function VendorContentView({
   menu,
   posts,
   postInsights = [],
+  vendorId = "vendor-amaka",
+  canPersistPosts = false,
 }: Readonly<
   Pick<VendorDashboardSnapshot, "contentDrafts" | "menu" | "posts"> & {
     postInsights?: readonly VendorPostInsight[];
+    vendorId?: string;
+    canPersistPosts?: boolean;
   }
 >) {
   const [tab, setTab] = useState<ContentTab>("composer");
   const initialCaption = contentDrafts[0]?.caption ?? "";
   const [caption, setCaption] = useState(initialCaption);
   const [offerId, setOfferId] = useState(contentDrafts[0]?.linkedOfferId ?? menu[0]?.offer.id ?? "");
-  const [mediaKind, setMediaKind] = useState<"video" | "image" | "carousel">("video");
+  const [mediaKind, setMediaKind] = useState<"video" | "image" | "carousel">("image");
   const [carouselImageUrls, setCarouselImageUrls] = useState<readonly string[]>([]);
   const [tags, setTags] = useState("jollof, lunch, ikotun");
   const [publishSchedule, setPublishSchedule] = useState<"now" | "later">("now");
   const [scheduledAt, setScheduledAt] = useState("");
   const [uploadState, setUploadState] = useState<UploadState>("ready");
   const [published, setPublished] = useState(false);
+  const [isPublishing, setIsPublishing] = useState(false);
   const [feedback, setFeedback] = useState("");
   const [replyDraft, setReplyDraft] = useState<Record<string, string>>({});
 
@@ -97,28 +102,35 @@ export function VendorContentView({
     setFeedback("Draft saved for this frontend preview only.");
   };
 
-  const handlePublishPreview = () => {
+  const addPostToLibrary = (post: SocialPost, status: LocalPostItem["status"] = "published") => {
+    const linkedEntry = menu.find(({ offer }) => offer.id === post.linkedOfferId);
+    const imageUrl = post.media.kind === "carousel" ? post.media.items[0]?.src ?? linkedEntry?.dish.imageUrl ?? "/assets/hero-jollof.png" : post.media.kind === "video" ? post.media.poster ?? post.media.src : post.media.src;
+    setLibrary((current) => [{ id: post.id, caption: post.caption, mediaKind: post.media.kind, imageUrl, linkedDishName: linkedEntry?.dish.name ?? "Kitchen menu", status, views: 0, mealClicks: 0, ordersAttributed: 0, comments: [] }, ...current]);
+  };
+
+  const handlePublish = async () => {
     if (!caption.trim() || uploadState === "failed" || (mediaKind === "carousel" && carouselImageUrls.length < 2)) return;
     setPublished(true);
-    const nextPost: LocalPostItem = {
-      id: `preview-post-${Date.now()}`,
-      caption: caption.trim(),
-      mediaKind,
-      imageUrl: mediaKind === "carousel" ? carouselImageUrls[0] ?? linked?.dish.imageUrl ?? "/assets/hero-jollof.png" : linked?.dish.imageUrl ?? "/assets/hero-jollof.png",
-      linkedDishName: linked?.dish.name ?? "Unlinked",
-      status: publishSchedule === "later" ? "scheduled" : "published",
-      ...(publishSchedule === "later" && scheduledAt ? { scheduledFor: scheduledAt } : {}),
-      views: 0,
-      mealClicks: 0,
-      ordersAttributed: 0,
-      comments: [],
-    };
-    setLibrary((current) => [nextPost, ...current]);
-    setFeedback(
-      publishSchedule === "later"
-        ? "Post added to Scheduled in this frontend preview."
-        : "Food story added to Published list in this preview.",
-    );
+    const imageUrl = linked?.dish.imageUrl ?? "/assets/hero-jollof.png";
+    const media: MediaAsset = mediaKind === "carousel"
+      ? { kind: "carousel", items: carouselImageUrls.map((src) => ({ kind: "image", src, width: 1200, height: 1600, alt: linked?.dish.name ?? "Kitchen food" })) }
+      : { kind: "image", src: imageUrl, width: 1200, height: 1600, alt: linked?.dish.name ?? "Kitchen food" };
+    const preview: SocialPost = { id: asSocialPostId(`preview-post-${Date.now()}`), vendorId: asVendorId(vendorId), caption: caption.trim(), media, ...(offerId ? { linkedOfferId: asOfferId(offerId) } : {}), publishedAt: new Date().toISOString(), engagement: { likes: 0, comments: 0, saves: 0 } };
+    if (publishSchedule === "later" || !canPersistPosts) {
+      addPostToLibrary(preview, publishSchedule === "later" ? "scheduled" : "published");
+      setFeedback(publishSchedule === "later" ? "Post added to Scheduled in this frontend preview." : "Food story added to Published list in this preview.");
+      return;
+    }
+    setIsPublishing(true);
+    try {
+      const response = await fetch("/api/v1/vendor/posts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ vendorId, caption: caption.trim(), media, ...(offerId ? { linkedOfferId: offerId } : {}) }) });
+      if (!response.ok) throw new Error("We could not publish this post. Please try again.");
+      addPostToLibrary(await response.json() as SocialPost);
+      setFeedback("Food post published and saved to your kitchen profile.");
+    } catch (error) {
+      setPublished(false);
+      setFeedback(error instanceof Error ? error.message : "We could not publish this post. Please try again.");
+    } finally { setIsPublishing(false); }
   };
 
   const postReply = (postId: string) => {
@@ -303,9 +315,9 @@ export function VendorContentView({
               <Button
                 type="button"
                 disabled={!caption.trim() || uploadState === "failed" || (mediaKind === "carousel" && carouselImageUrls.length < 2)}
-                onClick={handlePublishPreview}
+                onClick={() => { void handlePublish(); }}
               >
-                {publishSchedule === "later" ? "Schedule preview" : "Publish preview"}
+                {isPublishing ? "Publishing…" : publishSchedule === "later" ? "Schedule preview" : canPersistPosts ? "Publish post" : "Publish preview"}
               </Button>
             </div>
 

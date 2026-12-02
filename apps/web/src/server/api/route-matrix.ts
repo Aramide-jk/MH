@@ -7,6 +7,6 @@ export const apiRouteMatrix = [
   ["GET", "delivery/areas"], ["GET", "delivery/eligibility"], ["GET", "cart"],
   ["GET", "orders"], ["GET", "orders/order-mh-20481"], ["POST", "orders/checkout"],
   ["POST", "payments/paystack/initialize"], ["POST", "payments/paystack/webhook"],
-  ["GET", "account/profile"], ["GET", "account/addresses"], ["GET", "vendor/dashboard"],
+  ["GET", "account/profile"], ["GET", "account/addresses"], ["GET", "vendor/dashboard"], ["POST", "vendor/posts"],
   ["GET", "admin/dashboard"], ["GET", "admin/killswitch"], ["POST", "admin/killswitch"],
 ] as const;

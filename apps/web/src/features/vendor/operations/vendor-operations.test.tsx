@@ -1,5 +1,5 @@
 import { asDishId, asMealDropId, asOfferId, asVendorId, ngn, type MealDrop } from "@mealhrs/domain";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { VendorContentView } from "./vendor-content-view";
@@ -150,5 +150,16 @@ describe("vendor operations previews", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
     expect(screen.queryByText("Published in this frontend preview")).not.toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveTextContent("Draft saved for this frontend preview only.");
+  });
+
+  it("publishes immediate food posts through the integrated API when persistence is enabled", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify({ id: "post-1", vendorId: "vendor-amaka", caption: "Fresh lunch ready", media: { kind: "image", src: "/assets/hero-jollof.png", width: 1200, height: 1600, alt: "Jollof" }, publishedAt: "2026-11-30T10:00:00.000Z", engagement: { likes: 0, comments: 0, saves: 0 } }), { status: 201 }));
+    render(<VendorContentView contentDrafts={[{ id: "draft-1" as never, caption: "Fresh lunch ready", linkedOfferId: sampleOffer.id, status: "draft" }]} menu={[{ dish: sampleDish, offer: sampleOffer }]} posts={[]} vendorId="vendor-amaka" canPersistPosts />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Publish post" }));
+
+    await waitFor(() => expect(fetchSpy).toHaveBeenCalledWith("/api/v1/vendor/posts", expect.objectContaining({ method: "POST" })));
+    expect(await screen.findByText("Food post published and saved to your kitchen profile.")).toBeInTheDocument();
+    fetchSpy.mockRestore();
   });
 });

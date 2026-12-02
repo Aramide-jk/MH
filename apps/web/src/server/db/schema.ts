@@ -1,13 +1,16 @@
-import { boolean, integer, pgTable, text, timestamp, varchar } from "drizzle-orm/pg-core";
+import { boolean, check, index, integer, pgTable, primaryKey, text, timestamp, varchar } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
 
 export const usersTable = pgTable("users", {
   id: varchar("id", { length: 128 }).primaryKey(),
+  authUserId: varchar("auth_user_id", { length: 128 }).unique(),
   name: text("name").notNull(), email: text("email").notNull().unique(), phone: text("phone"),
   role: text("role").notNull().default("customer"), status: text("status").notNull().default("active"),
   joinedAt: timestamp("joined_at").defaultNow().notNull(),
 });
 export const vendorsTable = pgTable("vendors", {
   id: varchar("id", { length: 128 }).primaryKey(), slug: text("slug").notNull().unique(), name: text("name").notNull(),
+  ownerUserId: varchar("owner_user_id", { length: 128 }).references(() => usersTable.id),
   handle: text("handle").notNull(), description: text("description").notNull(), publicArea: text("public_area").notNull(),
   state: text("state").notNull().default("Lagos"), category: text("category").notNull(), verified: boolean("verified").notNull().default(true),
   rating: text("rating").notNull().default("4.8"), reviewCount: integer("review_count").notNull().default(0),
@@ -29,12 +32,51 @@ export const dishesTable = pgTable("dishes", {
   priceNgn: integer("price_ngn").notNull(), imageUrl: text("image_url").notNull(), allergens: text("allergens").notNull().default("[]"),
   optionGroups: text("option_groups").notNull().default("[]"), isAvailable: boolean("is_available").notNull().default(true),
 });
+export const offersTable = pgTable("offers", {
+  id: varchar("id", { length: 128 }).primaryKey(), dishId: varchar("dish_id", { length: 128 }).references(() => dishesTable.id).notNull(),
+  vendorId: varchar("vendor_id", { length: 128 }).references(() => vendorsTable.id).notNull(), orderingMode: text("ordering_mode").notNull(),
+  mealDropId: varchar("meal_drop_id", { length: 128 }), priceNgn: integer("price_ngn").notNull(), availability: text("availability").notNull(),
+  availableFulfillment: text("available_fulfillment").notNull().default('["delivery","pickup"]'),
+});
 export const mealDropsTable = pgTable("meal_drops", {
   id: varchar("id", { length: 128 }).primaryKey(), vendorId: varchar("vendor_id", { length: 128 }).references(() => vendorsTable.id).notNull(),
   dishId: varchar("dish_id", { length: 128 }).references(() => dishesTable.id).notNull(), title: text("title").notNull(),
   batchDate: text("batch_date").notNull(), cutoffTime: text("cutoff_time").notNull(), portionsMax: integer("portions_max").notNull(),
   portionsReserved: integer("portions_reserved").notNull().default(0), status: text("status").notNull().default("open"),
 });
+export const socialPostsTable = pgTable("social_posts", {
+  id: varchar("id", { length: 128 }).primaryKey(), vendorId: varchar("vendor_id", { length: 128 }).references(() => vendorsTable.id).notNull(),
+  linkedOfferId: varchar("linked_offer_id", { length: 128 }).references(() => offersTable.id), caption: text("caption").notNull(),
+  media: text("media").notNull(), likes: integer("likes").notNull().default(0), comments: integer("comments").notNull().default(0),
+  saves: integer("saves").notNull().default(0), publishedAt: timestamp("published_at").notNull().defaultNow(),
+});
+export const socialPostLikesTable = pgTable("social_post_likes", {
+  postId: varchar("post_id", { length: 128 }).references(() => socialPostsTable.id, { onDelete: "cascade" }).notNull(),
+  userId: varchar("user_id", { length: 128 }).references(() => usersTable.id, { onDelete: "cascade" }).notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+}, (table) => ({
+  primaryKey: primaryKey({ columns: [table.postId, table.userId] }),
+}));
+export const socialPostCommentsTable = pgTable("social_post_comments", {
+  id: varchar("id", { length: 128 }).primaryKey(),
+  postId: varchar("post_id", { length: 128 }).references(() => socialPostsTable.id, { onDelete: "cascade" }).notNull(),
+  userId: varchar("user_id", { length: 128 }).references(() => usersTable.id, { onDelete: "cascade" }).notNull(),
+  body: text("body").notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+}, (table) => ({
+  nonEmptyBody: check("social_post_comments_body_nonempty", sql`length(btrim(${table.body})) > 0`),
+  postCreatedAtIdx: index("social_post_comments_post_created_at_idx").on(table.postId, table.createdAt.desc()),
+}));
+export const customerSavedPostsTable = pgTable("customer_saved_posts", {
+  customerId: varchar("customer_id", { length: 128 }).references(() => usersTable.id).notNull(),
+  postId: varchar("post_id", { length: 128 }).references(() => socialPostsTable.id).notNull(),
+  savedAt: timestamp("saved_at").defaultNow().notNull(),
+}, (table) => ({ primaryKey: primaryKey({ columns: [table.customerId, table.postId] }) }));
+export const customerVendorFollowsTable = pgTable("customer_vendor_follows", {
+  customerId: varchar("customer_id", { length: 128 }).references(() => usersTable.id).notNull(),
+  vendorId: varchar("vendor_id", { length: 128 }).references(() => vendorsTable.id).notNull(),
+  followedAt: timestamp("followed_at").defaultNow().notNull(),
+}, (table) => ({ primaryKey: primaryKey({ columns: [table.customerId, table.vendorId] }) }));
 export const ordersTable = pgTable("orders", {
   id: varchar("id", { length: 128 }).primaryKey(), reference: text("reference").notNull().unique(),
   customerId: varchar("customer_id", { length: 128 }).references(() => usersTable.id).notNull(), vendorId: varchar("vendor_id", { length: 128 }).references(() => vendorsTable.id).notNull(),

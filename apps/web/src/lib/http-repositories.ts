@@ -7,6 +7,9 @@ import type {
   AccountRepository,
   VendorRepository,
   AdminRepository,
+  SocialRepository,
+  CreateVendorPostInput,
+  CreateVendorPostResponse,
   Result,
 } from "@mealhrs/contracts";
 import { ok, fail } from "@mealhrs/contracts";
@@ -140,9 +143,24 @@ export function createHttpRepositories(): AppRepositories {
     },
   };
 
+  const social: SocialRepository = {
+    async getComments(postId) {
+      return fetchApi(`/api/v1/social/posts/${encodeURIComponent(postId)}/comments`);
+    },
+    async toggleLike(postId) {
+      return fetchApi(`/api/v1/social/posts/${encodeURIComponent(postId)}/like`, { method: "POST" });
+    },
+    async addComment({ postId, body }) {
+      return fetchApi(`/api/v1/social/posts/${encodeURIComponent(postId)}/comments`, { method: "POST", body: JSON.stringify({ body }) });
+    },
+  };
+
   const vendor: VendorRepository = {
     async getDashboard() {
       return fetchApi(`/api/v1/vendor/dashboard`);
+    },
+    async createPost(input: CreateVendorPostInput) {
+      return fetchApi<CreateVendorPostResponse>(`/api/v1/vendor/posts`, { method: "POST", body: JSON.stringify(input) });
     },
   };
 
@@ -158,6 +176,7 @@ export function createHttpRepositories(): AppRepositories {
     delivery,
     commerce,
     account,
+    social,
     vendor,
     admin,
   };

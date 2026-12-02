@@ -11,7 +11,7 @@ afterEach(async () => {
 });
 
 describe("Next API dispatcher route parity", () => {
-  it("tracks all 26 integrated API endpoints", () => expect(apiRouteMatrix).toHaveLength(26));
+  it("tracks all 27 integrated API endpoints", () => expect(apiRouteMatrix).toHaveLength(27));
 
   it.each(apiRouteMatrix.filter(([method, path]) => method === "GET" && !path.startsWith("orders/order")))("serves %s /api/v1/%s", async (method, path) => {
     const result = await dispatchApi(request(method, path), segments(path));
@@ -30,6 +30,15 @@ describe("Next API dispatcher route parity", () => {
     const payload = checkout.body as { order: { id: string; reference: string } };
     expect(payload.order.reference).toMatch(/^MH-/);
     expect((await dispatchApi(request("GET", `orders/${payload.order.id}`), segments(`orders/${payload.order.id}`))).status).toBe(200);
+  });
+
+  it("requires a database before a vendor post can be persisted", async () => {
+    const result = await dispatchApi(request("POST", "vendor/posts", {
+      vendorId: "vendor-amaka",
+      caption: "Fresh lunch is ready.",
+      media: { kind: "image", src: "/assets/hero-jollof.png", width: 1200, height: 1600, alt: "Jollof rice" },
+    }), segments("vendor/posts"));
+    expect(result.status).toBe(503);
   });
 
   it("validates synthetic payment initialization inputs", async () => {

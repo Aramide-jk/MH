@@ -1,5 +1,6 @@
 import { VendorContentView } from "@/features/vendor/operations/vendor-content-view";
 import { repositories } from "@/lib/repositories";
+import { hasDatabase } from "@/server/db/client";
 import { notFound } from "next/navigation";
 
 export default async function VendorContentPage() {
@@ -11,6 +12,8 @@ export default async function VendorContentPage() {
       menu={result.data.menu}
       posts={result.data.posts}
       postInsights={result.data.postInsights}
+      vendorId={result.data.vendor.id}
+      canPersistPosts={hasDatabase()}
     />
   );
 }

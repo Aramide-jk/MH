@@ -17,12 +17,14 @@ export function Providers({
   initialAreaId,
   initialAreas,
   vendorDashboard,
+  initialIsSignedIn = false,
   initialIsVendorCustomerView = false,
 }: {
   children: ReactNode;
   initialAreaId: AreaId;
   initialAreas: readonly ActiveArea[];
   vendorDashboard: VendorDashboardSnapshot | null;
+  initialIsSignedIn?: boolean;
   initialIsVendorCustomerView?: boolean;
 }) {
   const [queryClient] = useState(
@@ -44,6 +46,7 @@ export function Providers({
       <CustomerContextProvider
         initialAreaId={initialAreaId}
         initialAreas={initialAreas}
+        initialIsSignedIn={initialIsSignedIn}
         initialIsVendorCustomerView={initialIsVendorCustomerView}
       >
         <StorefrontPreviewProvider dashboard={vendorDashboard}>
