@@ -2,11 +2,15 @@ import { areas, dishes, mealDrops, offers, posts, profile, vendors } from "@meal
 import { runMigrations } from "./migrate";
 import { closePool, getPool } from "./client";
 
+const socialCommenterNames = [
+  "Adaeze Okafor", "Tunde Balogun", "Zainab Ibrahim", "Chiamaka Eze", "Femi Adeyemi", "Kemi Adebayo", "Ifeanyi Nwosu", "Sade Williams", "Mariam Bello", "Chinedu Obi", "Temitope Ajayi", "Aisha Musa", "Nneka Okoro", "Damilola Ogunleye", "Uche Nnamdi", "Bolanle Adekunle", "Yusuf Abdullahi", "Amara Ibekwe", "Oluwaseun Adeoye", "Hauwa Garba", "Dayo Ojo", "Ngozi Umeh", "Amina Sani", "Tochukwu Emeka", "Bisola Adesina", "Kelechi Nwankwo", "Binta Usman", "Tosin Oladipo", "Ijeoma Onyekachi", "Seyi Akinola",
+] as const;
+
 const socialDemoUsers = Array.from({ length: 87 }, (_, index) => {
   const ordinal = String(index + 1).padStart(3, "0");
   return {
     id: `social-demo-user-${ordinal}`,
-    name: `MealHrs Social Demo ${ordinal}`,
+    name: socialCommenterNames[index % socialCommenterNames.length]!,
     email: `social-demo-user-${ordinal}@seed.mealhrs.invalid`,
   };
 });
@@ -35,7 +39,7 @@ export async function seedDatabase(): Promise<void> {
         await pool.query(`INSERT INTO social_post_likes(post_id,user_id,created_at) VALUES($1,$2,$3) ON CONFLICT(post_id,user_id) DO NOTHING`, [post.id, user.id, new Date(Date.UTC(2026, 0, 1, 0, (postIndex + userIndex) % 60))]);
       }
       for (let commentIndex = 0; commentIndex < commentCount; commentIndex += 1) {
-        const user = socialDemoUsers[(postIndex * 5 + commentIndex) % socialDemoUsers.length];
+        const user = socialDemoUsers[(postIndex * 5 + commentIndex) % socialDemoUsers.length]!;
         await pool.query(`INSERT INTO social_post_comments(id,post_id,user_id,body,created_at) VALUES($1,$2,$3,$4,$5) ON CONFLICT(id) DO UPDATE SET post_id=EXCLUDED.post_id,user_id=EXCLUDED.user_id,body=EXCLUDED.body,created_at=EXCLUDED.created_at`, [`social-comment-${postIndex + 1}-${commentIndex + 1}`, post.id, user.id, socialCommentBodies[(postIndex + commentIndex) % socialCommentBodies.length], new Date(Date.UTC(2026, 0, 1 + (postIndex % 28), 12, commentIndex))]);
       }
     }

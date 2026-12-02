@@ -47,6 +47,7 @@ import {
 } from "@/lib/menu-preview-context";
 import { useCustomerActivity } from "@/lib/customer-activity-context";
 import styles from "./discovery.module.css";
+import commentsStyles from "./comments-dialog.module.css";
 
 export type ReelItem = Readonly<{
   id: string;
@@ -75,6 +76,15 @@ export type ReelFeeds = Readonly<
   Record<string, Readonly<Record<FeedMode, readonly ReelItem[]>>>
 >;
 type Comment = Readonly<{ id: string; author: string; body: string }>;
+type Engagement = Readonly<{ likes: number; comments: number; liked: boolean }>;
+type CommentsResponse = Readonly<{
+  items: readonly Readonly<{
+    id: string;
+    author: Readonly<{ name: string }>;
+    body: string;
+  }>[],
+  comments: number;
+}>;
 type CommentReaction = "like" | "love";
 
 const modes = [
@@ -130,7 +140,8 @@ const distanceInKilometres = (
 };
 
 export function ReelsFeed({ feeds }: Readonly<{ feeds: ReelFeeds }>) {
-  const { activeArea, setActiveArea } = useCustomerContext();
+  const { activeArea, isSignedIn, setActiveArea, setPendingIntent } =
+    useCustomerContext();
   const { items: menuItems, schedule } = useMenuPreview();
   const { isVendorFollowed, toggleFollowVendor, isPostSaved, toggleSavePost } =
     useCustomerActivity();
@@ -147,6 +158,13 @@ export function ReelsFeed({ feeds }: Readonly<{ feeds: ReelFeeds }>) {
   const [comments, setComments] = useState<Record<string, readonly Comment[]>>(
     {},
   );
+  const [engagement, setEngagement] = useState<Record<string, Engagement>>({});
+  const [commentsStatus, setCommentsStatus] = useState<
+    "idle" | "loading" | "error"
+  >("idle");
+  const [commentError, setCommentError] = useState("");
+  const [commentSubmitting, setCommentSubmitting] = useState(false);
+  const [liking, setLiking] = useState<Set<string>>(new Set());
   const [commentReactions, setCommentReactions] = useState<
     Record<string, ReadonlySet<CommentReaction>>
   >({});
@@ -301,10 +319,45 @@ export function ReelsFeed({ feeds }: Readonly<{ feeds: ReelFeeds }>) {
     else next.add(id);
     update(next);
   };
-  const like = (id: string) => {
-    setLiked((current) =>
-      current.has(id) ? current : new Set(current).add(id),
-    );
+  const requestSignIn = (intent: string) => {
+    setPendingIntent(intent);
+    setFeedback("Sign in to like posts and join the conversation.");
+  };
+  const like = async (id: string) => {
+    if (!isSignedIn) {
+      requestSignIn(`/discover?post=${encodeURIComponent(id)}`);
+      return;
+    }
+    if (liking.has(id)) return;
+    setLiking((current) => new Set(current).add(id));
+    try {
+      const response = await fetch(`/api/v1/social/posts/${encodeURIComponent(id)}/like`, {
+        method: "POST",
+        credentials: "same-origin",
+      });
+      if (response.status === 401) {
+        requestSignIn(`/discover?post=${encodeURIComponent(id)}`);
+        return;
+      }
+      if (!response.ok) throw new Error("Like request failed");
+      const next = (await response.json()) as Engagement;
+      setEngagement((current) => ({ ...current, [id]: next }));
+      setLiked((current) => {
+        const updated = new Set(current);
+        if (next.liked) updated.add(id);
+        else updated.delete(id);
+        return updated;
+      });
+    } catch {
+      setFeedback("We could not update that like. Please try again.");
+      return;
+    } finally {
+      setLiking((current) => {
+        const next = new Set(current);
+        next.delete(id);
+        return next;
+      });
+    }
     setHeartBurstId(id);
     window.setTimeout(
       () => setHeartBurstId((current) => (current === id ? null : current)),
@@ -322,25 +375,85 @@ export function ReelsFeed({ feeds }: Readonly<{ feeds: ReelFeeds }>) {
       return;
     const now = event.timeStamp;
     if (touchTap.current?.id === id && now - touchTap.current.at < 300) {
-      like(id);
+      void like(id);
       touchTap.current = null;
       return;
     }
     touchTap.current = { id, at: now };
   };
   const handleShare = (item: ReelItem) => setSharing(item);
-  const submitComment = () => {
+  const openComments = async (item: ReelItem) => {
+    setCommenting(item);
+    setCommentDraft("");
+    setCommentError("");
+    setCommentsStatus("loading");
+    try {
+      const response = await fetch(`/api/v1/social/posts/${encodeURIComponent(item.id)}/comments`, {
+        credentials: "same-origin",
+      });
+      if (!response.ok) throw new Error("Comments request failed");
+      const result = (await response.json()) as CommentsResponse;
+      setComments((current) => ({
+        ...current,
+        [item.id]: result.items.map((comment) => ({
+          id: comment.id,
+          author: comment.author.name,
+          body: comment.body,
+        })),
+      }));
+      setEngagement((current) => ({
+        ...current,
+        [item.id]: {
+          likes: current[item.id]?.likes ?? item.engagement.likes,
+          comments: result.comments,
+          liked: current[item.id]?.liked ?? liked.has(item.id),
+        },
+      }));
+      setCommentsStatus("idle");
+    } catch {
+      setCommentsStatus("error");
+      setCommentError("We could not load comments. Please try again.");
+    }
+  };
+  const submitComment = async () => {
     const body = commentDraft.trim();
     if (!commenting || !body) return;
-    setComments((current) => ({
-      ...current,
-      [commenting.id]: [
-        ...(current[commenting.id] ?? []),
-        { id: `${Date.now()}`, author: "You", body },
-      ],
-    }));
-    setCommentDraft("");
-    setFeedback("Comment added for this preview");
+    if (!isSignedIn) {
+      requestSignIn(`/discover?post=${encodeURIComponent(commenting.id)}`);
+      return;
+    }
+    setCommentSubmitting(true);
+    setCommentError("");
+    try {
+      const response = await fetch(`/api/v1/social/posts/${encodeURIComponent(commenting.id)}/comments`, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ body }),
+      });
+      if (response.status === 401) {
+        requestSignIn(`/discover?post=${encodeURIComponent(commenting.id)}`);
+        return;
+      }
+      if (!response.ok) throw new Error("Comment request failed");
+      const result = (await response.json()) as Readonly<{
+        comment: Readonly<{ id: string; author: Readonly<{ name: string }>; body: string }>;
+        engagement: Engagement;
+      }>;
+      setComments((current) => ({
+        ...current,
+        [commenting.id]: [
+          ...(current[commenting.id] ?? []),
+          { id: result.comment.id, author: result.comment.author.name, body: result.comment.body },
+        ],
+      }));
+      setEngagement((current) => ({ ...current, [commenting.id]: result.engagement }));
+      setCommentDraft("");
+    } catch {
+      setCommentError("We could not post your comment. Please try again.");
+    } finally {
+      setCommentSubmitting(false);
+    }
   };
   const toggleCommentReaction = (
     commentId: string,
@@ -460,7 +573,8 @@ export function ReelsFeed({ feeds }: Readonly<{ feeds: ReelFeeds }>) {
           >
             {items.map((item, index) => {
               const commentCount =
-                item.engagement.comments + (comments[item.id]?.length ?? 0);
+                engagement[item.id]?.comments ?? item.engagement.comments;
+              const likeCount = engagement[item.id]?.likes ?? item.engagement.likes;
               const carousel =
                 item.media.kind === "carousel" ? item.media : null;
               const standardMedia =
@@ -477,7 +591,7 @@ export function ReelsFeed({ feeds }: Readonly<{ feeds: ReelFeeds }>) {
                   data-reel-id={item.id}
                   key={item.id}
                   onDoubleClick={(event) => {
-                    if (!interactiveTarget(event.target)) like(item.id);
+                    if (!interactiveTarget(event.target)) void like(item.id);
                   }}
                   onPointerUp={(event) => handleReelPointerUp(event, item.id)}
                 >
@@ -611,25 +725,19 @@ export function ReelsFeed({ feeds }: Readonly<{ feeds: ReelFeeds }>) {
                     <button
                       type="button"
                       aria-label="Like"
-                      aria-pressed={liked.has(item.id)}
-                      onClick={() => toggle(liked, setLiked, item.id)}
+                      aria-pressed={engagement[item.id]?.liked ?? liked.has(item.id)}
+                      disabled={liking.has(item.id)}
+                      onClick={() => void like(item.id)}
                     >
                       <Heart
-                        fill={liked.has(item.id) ? "currentColor" : "none"}
+                        fill={(engagement[item.id]?.liked ?? liked.has(item.id)) ? "currentColor" : "none"}
                       />
                     </button>
-                    <small>
-                      {(
-                        item.engagement.likes + (liked.has(item.id) ? 1 : 0)
-                      ).toLocaleString()}
-                    </small>
+                    <small>{likeCount.toLocaleString()}</small>
                     <button
                       type="button"
                       aria-label="Comments"
-                      onClick={() => {
-                        setCommenting(item);
-                        setCommentDraft("");
-                      }}
+                      onClick={() => void openComments(item)}
                     >
                       <MessageCircle />
                     </button>
@@ -853,8 +961,12 @@ export function ReelsFeed({ feeds }: Readonly<{ feeds: ReelFeeds }>) {
       <CommentsDialog
         item={commenting}
         comments={commenting ? (comments[commenting.id] ?? []) : []}
+        error={commentError}
         draft={commentDraft}
+        isSignedIn={isSignedIn}
+        loading={commentsStatus === "loading"}
         reactions={commentReactions}
+        submitting={commentSubmitting}
         setDraft={setCommentDraft}
         onReact={toggleCommentReaction}
         onSubmit={submitComment}
@@ -1155,21 +1267,29 @@ function MealDialog({
 function CommentsDialog({
   comments,
   draft,
+  error,
+  isSignedIn,
   item,
+  loading,
   onOpenChange,
   onReact,
   onSubmit,
   reactions,
   setDraft,
+  submitting,
 }: Readonly<{
   comments: readonly Comment[];
   draft: string;
+  error: string;
+  isSignedIn: boolean;
   item: ReelItem | null;
+  loading: boolean;
   onOpenChange: (open: boolean) => void;
   onReact: (commentId: string, reaction: CommentReaction) => void;
   onSubmit: () => void;
   reactions: Record<string, ReadonlySet<CommentReaction>>;
   setDraft: (value: string) => void;
+  submitting: boolean;
 }>) {
   return (
     <Dialog.Root open={Boolean(item)} onOpenChange={onOpenChange}>
@@ -1177,7 +1297,7 @@ function CommentsDialog({
         <Dialog.Portal>
           <Dialog.Overlay className={styles.sheetBackdrop}>
             <Dialog.Content
-              className={`${styles.sheet} ${styles.commentsSheet}`}
+              className={`${styles.sheet} ${styles.commentsSheet} ${commentsStyles.sheet}`}
               aria-describedby="comments-description"
             >
               <Dialog.Close
@@ -1186,24 +1306,34 @@ function CommentsDialog({
               >
                 <X />
               </Dialog.Close>
-              <p className={styles.eyebrow}>Comments</p>
-              <Dialog.Title asChild>
-                <h2>Join the conversation</h2>
-              </Dialog.Title>
-              <Dialog.Description
-                id="comments-description"
-                className={styles.small}
-              >
-                Comments are saved only in this frontend preview for now.
-              </Dialog.Description>
-              <div className={styles.commentList}>
-                {comments.length ? (
+              <div className={commentsStyles.header}>
+                <p className={styles.eyebrow}>Comments</p>
+                <Dialog.Title asChild>
+                  <h2>Join the conversation</h2>
+                </Dialog.Title>
+                <Dialog.Description
+                  id="comments-description"
+                  className={styles.small}
+                >
+                  See what people are saying about this meal.
+                </Dialog.Description>
+              </div>
+              <div className={`${styles.commentList} ${commentsStyles.list}`}>
+                {loading ? (
+                  <p className={styles.small} role="status">
+                    Loading comments…
+                  </p>
+                ) : error ? (
+                  <p className={styles.small} role="alert">
+                    {error}
+                  </p>
+                ) : comments.length ? (
                   comments.map((comment) => {
                     const reaction =
                       reactions[comment.id] ?? new Set<CommentReaction>();
                     return (
-                      <div className={styles.comment} key={comment.id}>
-                        <div className={styles.commentReactions}>
+                      <div className={`${styles.comment} ${commentsStyles.comment}`} key={comment.id}>
+                        <div className={`${styles.commentReactions} ${commentsStyles.reactions}`}>
                           <button
                             type="button"
                             aria-label="Like comment"
@@ -1221,7 +1351,7 @@ function CommentsDialog({
                             ❤️ <span>{reaction.has("love") ? 1 : 0}</span>
                           </button>
                         </div>
-                        <p>
+                        <p className={commentsStyles.content}>
                           <strong>{comment.author}</strong>
                           {comment.body}
                         </p>
@@ -1230,31 +1360,40 @@ function CommentsDialog({
                   })
                 ) : (
                   <p className={styles.small}>
-                    No preview comments yet. Be the first to respond.
+                    No comments yet. Be the first to respond.
                   </p>
                 )}
               </div>
-              <form
-                className={styles.commentForm}
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  onSubmit();
-                }}
-              >
-                <label className="sr-only" htmlFor="reel-comment">
-                  Add a comment
-                </label>
-                <input
-                  id="reel-comment"
-                  value={draft}
-                  onChange={(event) => setDraft(event.target.value)}
-                  maxLength={280}
-                  placeholder="Add a comment"
-                />
-                <Button type="submit" disabled={!draft.trim()}>
-                  Post
-                </Button>
-              </form>
+              <div className={commentsStyles.composer}>
+                {!isSignedIn ? (
+                  <p className={styles.small}>
+                    <Link href="/auth">Sign in</Link> to like posts or add a
+                    comment.
+                  </p>
+                ) : null}
+                <form
+                  className={styles.commentForm}
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    onSubmit();
+                  }}
+                >
+                  <label className="sr-only" htmlFor="reel-comment">
+                    Add a comment
+                  </label>
+                  <input
+                    id="reel-comment"
+                    value={draft}
+                    onChange={(event) => setDraft(event.target.value)}
+                    maxLength={280}
+                    placeholder="Add a comment"
+                    disabled={!isSignedIn || submitting}
+                  />
+                  <Button type="submit" disabled={!isSignedIn || !draft.trim() || submitting}>
+                    {submitting ? "Posting…" : "Post"}
+                  </Button>
+                </form>
+              </div>
             </Dialog.Content>
           </Dialog.Overlay>
         </Dialog.Portal>

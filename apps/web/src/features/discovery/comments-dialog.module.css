@@ -1,0 +1,45 @@
+.sheet {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  height: min(88vh, 760px);
+  min-height: 360px;
+  overflow: hidden;
+}
+
+.header {
+  padding-right: 2rem;
+}
+
+.list {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-right: 0.25rem;
+}
+
+.composer {
+  display: grid;
+  gap: 0.5rem;
+  padding-top: 0.5rem;
+  background: #fff;
+}
+
+.comment {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.content {
+  order: 1;
+}
+
+.reactions {
+  order: 2;
+  align-self: start;
+}
+
+@media (max-width: 640px) {
+  .sheet {
+    height: min(82vh, 680px);
+    min-height: 0;
+  }
+}

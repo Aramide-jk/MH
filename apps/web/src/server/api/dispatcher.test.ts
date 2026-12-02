@@ -41,6 +41,19 @@ describe("Next API dispatcher route parity", () => {
     expect(result.status).toBe(503);
   });
 
+  it("requires an authenticated account before a post can be liked or commented on", async () => {
+    const like = await dispatchApi(
+      request("POST", "social/posts/post-1/like"),
+      segments("social/posts/post-1/like"),
+    );
+    const comment = await dispatchApi(
+      request("POST", "social/posts/post-1/comments", { body: "Looks great" }),
+      segments("social/posts/post-1/comments"),
+    );
+    expect(like.status).toBe(401);
+    expect(comment.status).toBe(401);
+  });
+
   it("validates synthetic payment initialization inputs", async () => {
     expect((await dispatchApi(request("POST", "payments/paystack/initialize", { orderId: "order-1" }), segments("payments/paystack/initialize"))).status).toBe(400);
     const result = await dispatchApi(request("POST", "payments/paystack/initialize", { orderId: "order-1", email: "buyer@example.com", amountNgn: 9500 }), segments("payments/paystack/initialize"));
